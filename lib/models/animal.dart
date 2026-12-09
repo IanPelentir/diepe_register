@@ -5,6 +5,7 @@ class Animal {
   final String sexo; // 'M' ou 'F'
   final String categoria; // 'BEZERRO', 'VACA_LACTACAO', 'BOI', etc.
   final String raca;
+  final String? dataNascimento;
   final String status; // 'ativo', 'descarte'
 
   Animal({
@@ -14,6 +15,7 @@ class Animal {
     required this.sexo,
     required this.categoria,
     required this.raca,
+    this.dataNascimento,
     this.status = 'ATIVO',
   });
 
@@ -22,22 +24,24 @@ class Animal {
       'id': id,
       'brinco': brinco,
       'nome': nome,
-      'sexo': sexo,
       'categoria': categoria,
       'raca': raca,
+      'sexo': sexo,
+      'data_nascimento': dataNascimento,
       'status': status,
     };
   }
 
   factory Animal.fromJson(Map<String, dynamic> json) {
     return Animal(
-      id: json['id'].toString(),
-      brinco: json['brinco'],
-      nome: json['nome'],
-      sexo: json['sexo'],
-      categoria: json['categoria'],
-      raca: json['raca'],
-      status: json['status'] ?? 'ATIVO',
+      id: (json['id'] ?? '').toString(),
+      brinco: (json['brinco'] ?? '').toString(),
+      nome: json['nome']?.toString(),
+      sexo: (json['sexo'] ?? '-').toString(),
+      categoria: (json['categoria'] ?? '').toString(),
+      raca: (json['raca'] ?? '').toString(),
+      dataNascimento: (json['data_nascimento'] ?? json['DataNascimento'])?.toString(),
+      status: (json['status'] ?? 'ATIVO').toString(),
     );
   }
 }

@@ -2,7 +2,7 @@ import 'package:diepe_register/screens/estoque_screen.dart';
 import 'package:diepe_register/screens/producao_leite_screen.dart';
 import 'package:diepe_register/screens/reproducao_screen.dart';
 import 'package:flutter/material.dart';
-import 'animais_screen.dart';
+import 'package:diepe_register/screens/animais_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});

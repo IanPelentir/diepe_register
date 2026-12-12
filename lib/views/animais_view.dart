@@ -1,44 +1,38 @@
 import 'package:flutter/material.dart';
-import '../models/animal.dart';
-import 'package:diepe_register/services/api_service.dart';
+import '../controllers/animais_controller.dart';
+import '../models/animal_model.dart';
+import 'widgets/animal_card.dart';
 
-class AnimaisScreen extends StatefulWidget {
-  const AnimaisScreen({super.key});
+/// Camada View: exibe o controle de rebanho, formulário de cadastro/edição
+/// e diálogo de confirmação de exclusão.
+class AnimaisView extends StatefulWidget {
+  const AnimaisView({super.key});
 
   @override
-  State<AnimaisScreen> createState() => _AnimaisScreenState();
+  State<AnimaisView> createState() => _AnimaisViewState();
 }
 
-class _AnimaisScreenState extends State<AnimaisScreen> {
-  late Future<List<Animal>> _futureAnimais;
-
-  static const List<String> _categorias = [
-    'Vaca em Lactação',
-    'Vaca Seca',
-    'Bezerro(a)',
-    'Boi de Engorda',
-    'Touro',
-  ];
-
-  static const List<String> _statusOpcoes = [
-    'Ativo',
-    'COTADO_DESCARTE',
-  ];
+class _AnimaisViewState extends State<AnimaisView> {
+  // ==========================================================
+  // BLOCO 1: CICLO DE VIDA E INSTÂNCIA DO CONTROLLER
+  // ==========================================================
+  final AnimaisController _controller = AnimaisController();
 
   @override
   void initState() {
     super.initState();
-    _carregarAnimais();
+    _controller.carregarAnimais();
   }
 
-  void _carregarAnimais() {
-    setState(() {
-      _futureAnimais = ApiService.listarAnimais().then((dados) {
-        return dados.map((json) => Animal.fromJson(json)).toList();
-      });
-    });
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
+  // ==========================================================
+  // BLOCO 2: MODAL DE FORMULÁRIO (CADASTRAR OU EDITAR ANIMAL)
+  // ==========================================================
   void _abrirFormulario({Animal? animal}) {
     final isEdicao = animal != null;
     final brincoController = TextEditingController(text: animal?.brinco ?? '');
@@ -46,15 +40,17 @@ class _AnimaisScreenState extends State<AnimaisScreen> {
     final racaController = TextEditingController(text: animal?.raca ?? '');
 
     String sexoSelecionado =
-    (animal?.sexo == 'F' || animal?.sexo == 'M') ? animal!.sexo : 'F';
+        (animal?.sexo == 'F' || animal?.sexo == 'M') ? animal!.sexo : 'F';
 
-    String categoriaSelecionada = _categorias.contains(animal?.categoria)
-        ? animal!.categoria
-        : _categorias.first;
+    String categoriaSelecionada =
+        _controller.categorias.contains(animal?.categoria)
+            ? animal!.categoria
+            : _controller.categorias.first;
 
-    String statusSelecionado = _statusOpcoes.contains(animal?.status)
-        ? animal!.status
-        : 'Ativo';
+    String statusSelecionado =
+        _controller.statusOpcoes.contains(animal?.status)
+            ? animal!.status
+            : 'Ativo';
 
     showModalBottomSheet(
       context: context,
@@ -132,13 +128,13 @@ class _AnimaisScreenState extends State<AnimaisScreen> {
                         labelText: 'Categoria',
                         border: OutlineInputBorder(),
                       ),
-                      items: _categorias
+                      items: _controller.categorias
                           .map(
                             (cat) => DropdownMenuItem(
-                          value: cat,
-                          child: Text(cat),
-                        ),
-                      )
+                              value: cat,
+                              child: Text(cat),
+                            ),
+                          )
                           .toList(),
                       onChanged: (val) {
                         if (val != null) {
@@ -179,41 +175,21 @@ class _AnimaisScreenState extends State<AnimaisScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                       onPressed: () async {
-                        if (brincoController.text.trim().isEmpty ||
-                            racaController.text.trim().isEmpty) {
-                          return;
-                        }
-
-                        final nomeLimpo = nomeController.text.trim().isEmpty
-                            ? null
-                            : nomeController.text.trim();
-
-                        final bool sucesso = isEdicao
-                            ? await ApiService.atualizarAnimal(
-                          id: animal.id,
-                          brinco: brincoController.text.trim(),
-                          nome: nomeLimpo,
-                          categoria: categoriaSelecionada,
-                          raca: racaController.text.trim(),
+                        final sucesso = await _controller.salvarAnimal(
+                          animalExistente: animal,
+                          brinco: brincoController.text,
+                          nome: nomeController.text,
+                          raca: racaController.text,
                           sexo: sexoSelecionado,
-                          dataNascimento: animal.dataNascimento,
+                          categoria: categoriaSelecionada,
                           status: statusSelecionado,
-                        )
-                            : await ApiService.cadastrarAnimal(
-                          brinco: brincoController.text.trim(),
-                          nome: nomeLimpo,
-                          categoria: categoriaSelecionada,
-                          raca: racaController.text.trim(),
-                          sexo: sexoSelecionado,
-                          dataNascimento: null,
                         );
 
                         if (!mounted) return;
 
                         if (sucesso) {
                           Navigator.pop(modalContext);
-                          _carregarAnimais();
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          ScaffoldMessenger.of(this.context).showSnackBar(
                             SnackBar(
                               content: Text(
                                 isEdicao
@@ -223,18 +199,19 @@ class _AnimaisScreenState extends State<AnimaisScreen> {
                             ),
                           );
                         } else {
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          ScaffoldMessenger.of(this.context).showSnackBar(
                             SnackBar(
                               content: Text(
                                 isEdicao
-                                    ? 'Erro ao atualizar animal.'
-                                    : 'Erro ao cadastrar animal.',
+                                    ? 'Verifique os campos ou tente atualizar novamente.'
+                                    : 'Verifique os campos obrigatórios ou tente novamente.',
                               ),
                             ),
                           );
                         }
                       },
-                      child: Text(isEdicao ? 'Salvar Alterações' : 'Salvar Animal'),
+                      child:
+                          Text(isEdicao ? 'Salvar Alterações' : 'Salvar Animal'),
                     ),
                     const SizedBox(height: 20),
                   ],
@@ -247,6 +224,9 @@ class _AnimaisScreenState extends State<AnimaisScreen> {
     );
   }
 
+  // ==========================================================
+  // BLOCO 3: DIÁLOGO DE CONFIRMAÇÃO DE EXCLUSÃO
+  // ==========================================================
   Future<void> _confirmarExclusao(Animal animal) async {
     final confirmar = await showDialog<bool>(
       context: context,
@@ -274,21 +254,21 @@ class _AnimaisScreenState extends State<AnimaisScreen> {
 
     if (confirmar != true) return;
 
-    final sucesso = await ApiService.excluirAnimal(animal.id);
+    final sucesso = await _controller.excluirAnimal(animal.id);
     if (!mounted) return;
 
-    if (sucesso) {
-      _carregarAnimais();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Animal excluído com sucesso!')),
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Erro ao excluir animal.')),
-      );
-    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          sucesso ? 'Animal excluído com sucesso!' : 'Erro ao excluir animal.',
+        ),
+      ),
+    );
   }
 
+  // ==========================================================
+  // BLOCO 4: CONSTRUÇÃO DA TELA PRINCIPAL
+  // ==========================================================
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -297,14 +277,21 @@ class _AnimaisScreenState extends State<AnimaisScreen> {
         backgroundColor: Colors.green[800],
         foregroundColor: Colors.white,
       ),
-      body: FutureBuilder<List<Animal>>(
-        future: _futureAnimais,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+      body: ListenableBuilder(
+        listenable: _controller,
+        builder: (context, _) {
+          // Estado 1: Carregando dados da API
+          if (_controller.carregando) {
             return const Center(child: CircularProgressIndicator());
-          } else if (snapshot.hasError) {
-            return Center(child: Text('Erro ao carregar: ${snapshot.error}'));
-          } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
+          }
+
+          // Estado 2: Erro de conexão ou servidor
+          if (_controller.erro != null) {
+            return Center(child: Text(_controller.erro!));
+          }
+
+          // Estado 3: Lista vazia
+          if (_controller.animais.isEmpty) {
             return const Center(
               child: Text(
                 'Nenhum animal cadastrado.\nClique em "Novo Animal" para começar.',
@@ -314,48 +301,17 @@ class _AnimaisScreenState extends State<AnimaisScreen> {
             );
           }
 
-          final animais = snapshot.data!;
-
+          // Estado 4: Lista preenchida
           return ListView.builder(
             padding: const EdgeInsets.all(12),
-            itemCount: animais.length,
+            itemCount: _controller.animais.length,
             itemBuilder: (context, index) {
-              final animal = animais[index];
-              final isDescarte = animal.status == 'COTADO_DESCARTE';
+              final animal = _controller.animais[index];
 
-              return Card(
-                color: isDescarte ? Colors.red[50] : Colors.white,
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor:
-                    isDescarte ? Colors.red[700] : Colors.green[700],
-                    foregroundColor: Colors.white,
-                    child: Text(animal.sexo),
-                  ),
-                  title: Text(
-                    'Brinco: ${animal.brinco} ${animal.nome != null ? "(${animal.nome})" : ""}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: Text(
-                    '${animal.categoria} • Raça: ${animal.raca}\nStatus: ${isDescarte ? "Cotado para Descarte" : "Ativo"}',
-                  ),
-                  isThreeLine: true,
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.edit, color: Colors.blueGrey),
-                        tooltip: 'Editar',
-                        onPressed: () => _abrirFormulario(animal: animal),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete, color: Colors.red),
-                        tooltip: 'Excluir',
-                        onPressed: () => _confirmarExclusao(animal),
-                      ),
-                    ],
-                  ),
-                ),
+              return AnimalCard(
+                animal: animal,
+                onEditar: () => _abrirFormulario(animal: animal),
+                onExcluir: () => _confirmarExclusao(animal),
               );
             },
           );

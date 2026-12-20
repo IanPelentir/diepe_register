@@ -6,8 +6,17 @@ class ApiConstants {
   // ==========================================================
   // BLOCO 1: URL BASE (AMBIENTE LOCAL vs PRODUÇÃO)
   // ==========================================================
+  static const String _envBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://diepe-api.onrender.com',
+  );
+
   static String get baseUrl {
-    if (kIsWeb) {
+    if (_envBaseUrl.isNotEmpty) {
+      return _envBaseUrl;
+    }
+
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return 'http://localhost:8080';
     } else {
       // No Emulador Android, 10.0.2.2 aponta para o localhost do PC
@@ -19,8 +28,7 @@ class ApiConstants {
   // BLOCO 2: ENDPOINTS (ROTAS DA API)
   // ==========================================================
   static const String animais = '/animais';
-  // Futuramente, quando a API tiver novas rotas, adicione aqui:
-  // static const String estoque = '/insumos';
-  // static const String producaoLeite = '/producao-leite';
-  // static const String reproducao = '/inseminacoes';
+  static const String insumos = '/insumos';
+  static const String producaoLeite = '/producao-leite';
+  static const String inseminacoes = '/inseminacoes';
 }

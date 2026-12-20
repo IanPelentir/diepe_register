@@ -1,85 +1,163 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../models/insumo_model.dart';
+import '../services/api_service.dart';
 
-/// Camada Controller: gerencia o estado e as regras de negócio do Estoque.
-/// Estende ChangeNotifier para avisar a View automaticamente quando a lista mudar.
+/// Camada Controller: gerencia o estado, validações e comunicação com a ApiService
+/// para o módulo de Estoque & Saúde (Insumos).
 class EstoqueController extends ChangeNotifier {
   // ==========================================================
-  // BLOCO 1: CONSTANTES E ESTADO (DADOS EM MEMÓRIA)
+  // BLOCO 1: CONSTANTES E ESTADO DA TELA
   // ==========================================================
-  final List<String> categoriasDisponiveis = const [
-    'Medicamento',
-    'Vacina',
-    'Ração',
-    'Suplemento',
-  ];
+  final List<String> categoriasDisponiveis = Insumo.categoriasValidas;
 
-  // Lista simulada (futuramente será preenchida via ApiService)
-  final List<Insumo> _insumos = [
-    Insumo(
-      id: '1',
-      nome: 'Vacina Aftosa',
-      categoria: 'Vacina',
-      quantidade: 50.0,
-      unidade: 'Doses',
-      validade: '12/2027',
-    ),
-    Insumo(
-      id: '2',
-      nome: 'Sal Mineral Proteinado',
-      categoria: 'Suplemento',
-      quantidade: 15.0,
-      unidade: 'Sacos (25kg)',
-      validade: '06/2028',
-    ),
-    Insumo(
-      id: '3',
-      nome: 'Antibiótico Longa Ação',
-      categoria: 'Medicamento',
-      quantidade: 4.0,
-      unidade: 'Frascos',
-      validade: '10/2026',
-    ),
-  ];
+  static const Map<String, String> categoriaLabels = {
+    'MEDICAMENTO': 'Medicamento',
+    'VACINA': 'Vacina',
+    'RACAO': 'Ração',
+    'SUPLEMENTO': 'Suplemento',
+  };
 
-  /// Exposição segura da lista (evita que a View modifique a lista diretamente).
+  static String labelCategoria(String categoria) {
+    return categoriaLabels[categoria] ?? categoria;
+  }
+
+  List<Insumo> _insumos = [];
+  bool _carregando = false;
+  String? _erro;
+  String? _erroOperacao;
+
   List<Insumo> get insumos => List.unmodifiable(_insumos);
+  bool get carregando => _carregando;
+  String? get erro => _erro;
+  String? get erroOperacao => _erroOperacao;
 
   // ==========================================================
-  // BLOCO 2: REGRAS DE NEGÓCIO (CADASTRO E VALIDAÇÃO)
+  // BLOCO 2: FORMATAÇÃO
   // ==========================================================
 
-  /// Valida os campos e adiciona um novo insumo no topo da lista.
-  /// Retorna `true` se salvou com sucesso ou `false` se faltou algum campo obrigatório.
-  bool adicionarInsumo({
+  /// Formata a validade para exibição no padrão brasileiro (DD/MM/AAAA).
+  String formatarData(DateTime data) {
+    return DateFormat('dd/MM/yyyy').format(data);
+  }
+
+  /// Formata a data para exibição ISO reduzida (YYYY-MM-DD).
+  String formatarDataIso(DateTime data) {
+    return Insumo.formatarDataIso(data);
+  }
+
+  // ==========================================================
+  // BLOCO 3: COMUNICAÇÃO COM A API (CRUD)
+  // ==========================================================
+
+  /// [GET] Busca todos os insumos cadastrados na API.
+  Future<void> carregarInsumos() async {
+    _carregando = true;
+    _erro = null;
+    notifyListeners();
+
+    try {
+      final dados = await ApiService.listarInsumos();
+      _insumos = dados
+          .map((json) => Insumo.fromJson(json as Map<String, dynamic>))
+          .toList();
+    } on ApiException catch (e) {
+      _erro = e.message;
+    } catch (e) {
+      _erro = 'Erro ao carregar insumos: $e';
+    } finally {
+      _carregando = false;
+      notifyListeners();
+    }
+  }
+
+  /// [POST / PUT] Valida os campos e cadastra ou atualiza um insumo.
+  Future<bool> salvarInsumo({
+    Insumo? insumoExistente,
     required String nome,
-    required String categoria,
+    required String? categoria,
     required String quantidadeTexto,
     required String unidade,
-    required String validade,
-  }) {
-    if (nome.trim().isEmpty ||
-        quantidadeTexto.trim().isEmpty ||
-        unidade.trim().isEmpty ||
-        validade.trim().isEmpty) {
+    required DateTime? validade,
+  }) async {
+    final nomeLimpo = nome.trim();
+    final unidadeLimpa = unidade.trim();
+
+    if (nomeLimpo.isEmpty || unidadeLimpa.isEmpty) {
+      _erroOperacao = 'Preencha os campos obrigatórios (Nome e Unidade).';
       return false;
     }
 
-    // Aceita vírgula ou ponto na digitação da quantidade
+    if (categoria == null || !Insumo.categoriasValidas.contains(categoria)) {
+      _erroOperacao = 'Selecione uma categoria válida para o insumo.';
+      return false;
+    }
+
     final quantidade =
-        double.tryParse(quantidadeTexto.trim().replaceAll(',', '.')) ?? 0.0;
+        double.tryParse(quantidadeTexto.trim().replaceAll(',', '.'));
+    if (quantidade == null || quantidade <= 0) {
+      _erroOperacao = 'Informe uma quantidade maior que zero.';
+      return false;
+    }
 
-    final novoInsumo = Insumo(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      nome: nome.trim(),
-      categoria: categoria,
-      quantidade: quantidade,
-      unidade: unidade.trim(),
-      validade: validade.trim(),
-    );
+    if (validade == null) {
+      _erroOperacao = 'Selecione uma data de validade válida.';
+      return false;
+    }
 
-    _insumos.insert(0, novoInsumo);
-    notifyListeners(); // Avisa a View para redesenhar a lista
-    return true;
+    _erroOperacao = null;
+    final isEdicao = insumoExistente != null;
+
+    try {
+      final bool sucesso = isEdicao
+          ? await ApiService.atualizarInsumo(
+              id: insumoExistente.id,
+              nome: nomeLimpo,
+              categoria: categoria,
+              quantidade: quantidade,
+              unidade: unidadeLimpa,
+              validade: validade,
+            )
+          : await ApiService.cadastrarInsumo(
+              nome: nomeLimpo,
+              categoria: categoria,
+              quantidade: quantidade,
+              unidade: unidadeLimpa,
+              validade: validade,
+            );
+
+      if (sucesso) {
+        await carregarInsumos();
+      }
+
+      return sucesso;
+    } on ApiException catch (e) {
+      _erroOperacao = e.message;
+      return false;
+    } catch (e) {
+      _erroOperacao = 'Erro ao salvar insumo: $e';
+      return false;
+    }
+  }
+
+  /// [DELETE] Exclui um insumo pelo ID na API.
+  Future<bool> excluirInsumo(String id) async {
+    _erroOperacao = null;
+
+    try {
+      final sucesso = await ApiService.excluirInsumo(id);
+
+      if (sucesso) {
+        await carregarInsumos();
+      }
+
+      return sucesso;
+    } on ApiException catch (e) {
+      _erroOperacao = e.message;
+      return false;
+    } catch (e) {
+      _erroOperacao = 'Erro ao excluir insumo: $e';
+      return false;
+    }
   }
 }

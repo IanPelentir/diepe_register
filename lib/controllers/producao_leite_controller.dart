@@ -1,34 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/producao_leite_model.dart';
+import '../services/api_service.dart';
 
-/// Camada Controller: gerencia o estado, cálculos e regras da Produção de Leite.
+/// Camada Controller: gerencia o estado, cálculos e comunicação com a ApiService
+/// para o módulo de Produção de Leite.
 class ProducaoLeiteController extends ChangeNotifier {
   // ==========================================================
-  // BLOCO 1: CONSTANTES E ESTADO (DADOS EM MEMÓRIA)
+  // BLOCO 1: CONSTANTES E ESTADO DA TELA
   // ==========================================================
-  final List<String> turnosDisponiveis = const ['Manhã', 'Tarde'];
+  final List<String> turnosDisponiveis = ProducaoLeite.turnosValidos;
 
-  // Lista simulada (futuramente será carregada via ApiService)
-  final List<ProducaoLeite> _producoes = [
-    ProducaoLeite(
-      id: '1',
-      brincoVaca: 'BR-101',
-      dataOrdenha: DateTime.now().subtract(const Duration(days: 1)),
-      turno: 'Manhã',
-      quantidadeLitros: 18.5,
-    ),
-    ProducaoLeite(
-      id: '2',
-      brincoVaca: 'BR-101',
-      dataOrdenha: DateTime.now().subtract(const Duration(days: 1)),
-      turno: 'Tarde',
-      quantidadeLitros: 14.0,
-    ),
-  ];
+  static const Map<String, String> turnoLabels = {
+    'MANHA': 'Manhã',
+    'TARDE': 'Tarde',
+  };
 
-  /// Exposição segura da lista para a View.
+  static String labelTurno(String turno) {
+    return turnoLabels[turno] ?? turno;
+  }
+
+  List<ProducaoLeite> _producoes = [];
+  bool _carregando = false;
+  String? _erro;
+  String? _erroOperacao;
+
   List<ProducaoLeite> get producoes => List.unmodifiable(_producoes);
+  bool get carregando => _carregando;
+  String? get erro => _erro;
+  String? get erroOperacao => _erroOperacao;
 
   // ==========================================================
   // BLOCO 2: CÁLCULOS E FORMATAÇÃO
@@ -43,35 +43,118 @@ class ProducaoLeiteController extends ChangeNotifier {
     return DateFormat('dd/MM/yyyy').format(data);
   }
 
+  /// Formata a data para exibição ISO reduzida (YYYY-MM-DD).
+  String formatarDataIso(DateTime data) {
+    return DateFormat('yyyy-MM-dd').format(data);
+  }
+
   // ==========================================================
-  // BLOCO 3: REGRAS DE NEGÓCIO (CADASTRO E VALIDAÇÃO)
+  // BLOCO 3: COMUNICAÇÃO COM A API (CRUD)
   // ==========================================================
 
-  /// Valida os campos e insere um novo registro de ordenha no topo da lista.
-  /// Retorna `true` se salvou com sucesso ou `false` se faltou campo obrigatório.
-  bool adicionarProducao({
+  /// [GET] Busca os registros de produção de leite na API.
+  Future<void> carregarProducoes() async {
+    _carregando = true;
+    _erro = null;
+    notifyListeners();
+
+    try {
+      final dados = await ApiService.listarProducoesLeite();
+      _producoes = dados
+          .map((json) => ProducaoLeite.fromJson(json as Map<String, dynamic>))
+          .toList();
+    } on ApiException catch (e) {
+      _erro = e.message;
+    } catch (e) {
+      _erro = 'Erro ao carregar produções de leite: $e';
+    } finally {
+      _carregando = false;
+      notifyListeners();
+    }
+  }
+
+  /// [POST / PUT] Valida os campos e cadastra ou atualiza um registro de ordenha.
+  Future<bool> salvarProducao({
+    ProducaoLeite? producaoExistente,
     required String brincoVaca,
     required String litrosTexto,
-    required String turno,
-  }) {
-    if (brincoVaca.trim().isEmpty || litrosTexto.trim().isEmpty) {
+    required String? turno,
+    required DateTime? dataOrdenha,
+  }) async {
+    final brincoLimpo = brincoVaca.trim();
+    if (brincoLimpo.isEmpty) {
+      _erroOperacao = 'Informe o número do brinco da vaca.';
       return false;
     }
 
-    // Aceita vírgula ou ponto na digitação dos litros
     final litros =
-        double.tryParse(litrosTexto.trim().replaceAll(',', '.')) ?? 0.0;
+        double.tryParse(litrosTexto.trim().replaceAll(',', '.'));
+    if (litros == null || litros <= 0) {
+      _erroOperacao = 'Informe uma quantidade de litros maior que zero.';
+      return false;
+    }
 
-    final novoRegistro = ProducaoLeite(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      brincoVaca: brincoVaca.trim(),
-      dataOrdenha: DateTime.now(),
-      turno: turno,
-      quantidadeLitros: litros,
-    );
+    if (turno == null || !ProducaoLeite.turnosValidos.contains(turno)) {
+      _erroOperacao = 'Selecione um turno válido (Manhã ou Tarde).';
+      return false;
+    }
 
-    _producoes.insert(0, novoRegistro);
-    notifyListeners(); // Avisa a View para atualizar o total e a lista
-    return true;
+    if (dataOrdenha == null) {
+      _erroOperacao = 'Selecione uma data de ordenha válida.';
+      return false;
+    }
+
+    _erroOperacao = null;
+    final isEdicao = producaoExistente != null;
+
+    try {
+      final bool sucesso = isEdicao
+          ? await ApiService.atualizarProducaoLeite(
+              id: producaoExistente.id,
+              brincoVaca: brincoLimpo,
+              dataOrdenha: dataOrdenha,
+              turno: turno,
+              quantidadeLitros: litros,
+            )
+          : await ApiService.cadastrarProducaoLeite(
+              brincoVaca: brincoLimpo,
+              dataOrdenha: dataOrdenha,
+              turno: turno,
+              quantidadeLitros: litros,
+            );
+
+      if (sucesso) {
+        await carregarProducoes();
+      }
+
+      return sucesso;
+    } on ApiException catch (e) {
+      _erroOperacao = e.message;
+      return false;
+    } catch (e) {
+      _erroOperacao = 'Erro ao salvar registro de ordenha: $e';
+      return false;
+    }
+  }
+
+  /// [DELETE] Exclui um registro de ordenha pelo ID na API.
+  Future<bool> excluirProducao(String id) async {
+    _erroOperacao = null;
+
+    try {
+      final sucesso = await ApiService.excluirProducaoLeite(id);
+
+      if (sucesso) {
+        await carregarProducoes();
+      }
+
+      return sucesso;
+    } on ApiException catch (e) {
+      _erroOperacao = e.message;
+      return false;
+    } catch (e) {
+      _erroOperacao = 'Erro ao excluir registro de ordenha: $e';
+      return false;
+    }
   }
 }

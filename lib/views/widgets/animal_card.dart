@@ -17,27 +17,59 @@ class AnimalCard extends StatelessWidget {
     required this.onExcluir,
   });
 
+  ({Color cardColor, Color? avatarColor, String statusLabel}) _visualPorStatus(
+    String status,
+  ) {
+    switch (status) {
+      case 'ATIVO':
+        return (
+          cardColor: Colors.white,
+          avatarColor: Colors.green[700],
+          statusLabel: 'Ativo',
+        );
+      case 'COTADO_DESCARTE':
+        return (
+          cardColor: Colors.orange[50] ?? Colors.white,
+          avatarColor: Colors.orange[800],
+          statusLabel: 'Cotado para Descarte',
+        );
+      case 'DESCARTADO':
+        return (
+          cardColor: Colors.red[50] ?? Colors.white,
+          avatarColor: Colors.red[700],
+          statusLabel: 'Descartado',
+        );
+      default:
+        return (
+          cardColor: Colors.grey[100] ?? Colors.white,
+          avatarColor: Colors.grey[700],
+          statusLabel: status,
+        );
+    }
+  }
+
   // ==========================================================
   // BLOCO 2: CONSTRUÇÃO VISUAL DO CARD
   // ==========================================================
   @override
   Widget build(BuildContext context) {
-    final isDescarte = animal.status == 'COTADO_DESCARTE';
+    final visual = _visualPorStatus(animal.status);
+    final hasNome = animal.nome != null && animal.nome!.trim().isNotEmpty;
 
     return Card(
-      color: isDescarte ? Colors.red[50] : Colors.white,
+      color: visual.cardColor,
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: isDescarte ? Colors.red[700] : Colors.green[700],
+          backgroundColor: visual.avatarColor,
           foregroundColor: Colors.white,
           child: Text(animal.sexo),
         ),
         title: Text(
-          'Brinco: ${animal.brinco} ${animal.nome != null ? "(${animal.nome})" : ""}',
+          'Brinco: ${animal.brinco}${hasNome ? " (${animal.nome!.trim()})" : ""}',
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         subtitle: Text(
-          '${animal.categoria} • Raça: ${animal.raca}\nStatus: ${isDescarte ? "Cotado para Descarte" : "Ativo"}',
+          '${animal.categoria} • Raça: ${animal.raca}\nStatus: ${visual.statusLabel}',
         ),
         isThreeLine: true,
         trailing: Row(

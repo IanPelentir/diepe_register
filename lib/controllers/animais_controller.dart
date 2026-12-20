@@ -16,10 +16,17 @@ class AnimaisController extends ChangeNotifier {
     'Touro',
   ];
 
-  final List<String> statusOpcoes = const [
-    'Ativo',
-    'COTADO_DESCARTE',
-  ];
+  final List<String> statusOpcoes = Animal.statusValidos;
+
+  static const Map<String, String> statusLabels = {
+    'ATIVO': 'Ativo',
+    'COTADO_DESCARTE': 'Cotado para Descarte',
+    'DESCARTADO': 'Descartado',
+  };
+
+  static String labelStatus(String status) {
+    return statusLabels[status] ?? status;
+  }
 
   // ==========================================================
   // BLOCO 2: ESTADO DA TELA (LISTA, CARREGAMENTO E ERRO)
@@ -27,10 +34,12 @@ class AnimaisController extends ChangeNotifier {
   List<Animal> _animais = [];
   bool _carregando = false;
   String? _erro;
+  String? _erroOperacao;
 
   List<Animal> get animais => List.unmodifiable(_animais);
   bool get carregando => _carregando;
   String? get erro => _erro;
+  String? get erroOperacao => _erroOperacao;
 
   // ==========================================================
   // BLOCO 3: COMUNICAÇÃO COM A API (CRUD)
@@ -44,7 +53,11 @@ class AnimaisController extends ChangeNotifier {
 
     try {
       final dados = await ApiService.listarAnimais();
-      _animais = dados.map((json) => Animal.fromJson(json)).toList();
+      _animais = dados
+          .map((json) => Animal.fromJson(json as Map<String, dynamic>))
+          .toList();
+    } on ApiException catch (e) {
+      _erro = e.message;
     } catch (e) {
       _erro = 'Erro ao carregar animais: $e';
     } finally {
@@ -54,13 +67,13 @@ class AnimaisController extends ChangeNotifier {
   }
 
   /// [POST / PUT] Valida os campos e cadastra um novo animal ou atualiza um existente.
-  /// Retorna `true` se a API confirmou a operação, ou `false` em caso de erro/campo vazio.
+  /// Retorna `true` se a API confirmou a operação, ou `false` em caso de erro/validação.
   Future<bool> salvarAnimal({
     Animal? animalExistente,
     required String brinco,
     required String nome,
     required String raca,
-    required String sexo,
+    required String? sexo,
     required String categoria,
     required String status,
   }) async {
@@ -68,47 +81,72 @@ class AnimaisController extends ChangeNotifier {
     final racaLimpa = raca.trim();
 
     if (brincoLimpo.isEmpty || racaLimpa.isEmpty) {
+      _erroOperacao = 'Preencha os campos obrigatórios (Brinco e Raça).';
+      return false;
+    }
+
+    if (sexo == null || (sexo != 'M' && sexo != 'F')) {
+      _erroOperacao = 'Selecione um sexo válido (M ou F).';
       return false;
     }
 
     final nomeLimpo = nome.trim().isEmpty ? null : nome.trim();
     final isEdicao = animalExistente != null;
+    _erroOperacao = null;
 
-    final bool sucesso = isEdicao
-        ? await ApiService.atualizarAnimal(
-            id: animalExistente.id,
-            brinco: brincoLimpo,
-            nome: nomeLimpo,
-            categoria: categoria,
-            raca: racaLimpa,
-            sexo: sexo,
-            dataNascimento: animalExistente.dataNascimento,
-            status: status,
-          )
-        : await ApiService.cadastrarAnimal(
-            brinco: brincoLimpo,
-            nome: nomeLimpo,
-            categoria: categoria,
-            raca: racaLimpa,
-            sexo: sexo,
-            dataNascimento: null,
-          );
+    try {
+      final bool sucesso = isEdicao
+          ? await ApiService.atualizarAnimal(
+              id: animalExistente.id,
+              brinco: brincoLimpo,
+              nome: nomeLimpo,
+              categoria: categoria,
+              raca: racaLimpa,
+              sexo: sexo,
+              dataNascimento: animalExistente.dataNascimento,
+              status: status,
+            )
+          : await ApiService.cadastrarAnimal(
+              brinco: brincoLimpo,
+              nome: nomeLimpo,
+              categoria: categoria,
+              raca: racaLimpa,
+              sexo: sexo,
+              dataNascimento: null,
+            );
 
-    if (sucesso) {
-      await carregarAnimais(); // Recarrega a lista atualizada do servidor
+      if (sucesso) {
+        await carregarAnimais();
+      }
+
+      return sucesso;
+    } on ApiException catch (e) {
+      _erroOperacao = e.message;
+      return false;
+    } catch (e) {
+      _erroOperacao = 'Erro ao salvar animal: $e';
+      return false;
     }
-
-    return sucesso;
   }
 
   /// [DELETE] Exclui um animal pelo ID na API e recarrega a lista.
   Future<bool> excluirAnimal(String id) async {
-    final sucesso = await ApiService.excluirAnimal(id);
+    _erroOperacao = null;
 
-    if (sucesso) {
-      await carregarAnimais();
+    try {
+      final sucesso = await ApiService.excluirAnimal(id);
+
+      if (sucesso) {
+        await carregarAnimais();
+      }
+
+      return sucesso;
+    } on ApiException catch (e) {
+      _erroOperacao = e.message;
+      return false;
+    } catch (e) {
+      _erroOperacao = 'Erro ao excluir animal: $e';
+      return false;
     }
-
-    return sucesso;
   }
 }

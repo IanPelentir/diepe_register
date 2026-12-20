@@ -1,12 +1,18 @@
 /// Camada Model: representa um registro de ordenha e produção de leite.
 class ProducaoLeite {
+  /// Valores canônicos aceitos para o campo [turno] na API.
+  static const List<String> turnosValidos = [
+    'MANHA',
+    'TARDE',
+  ];
+
   // ==========================================================
   // BLOCO 1: ATRIBUTOS
   // ==========================================================
   final String id;
   final String brincoVaca;
   final DateTime dataOrdenha;
-  final String turno; // 'Manha' ou 'Tarde'
+  final String turno; // 'MANHA' ou 'TARDE'
   final double quantidadeLitros;
 
   // ==========================================================
@@ -21,7 +27,7 @@ class ProducaoLeite {
   });
 
   // ==========================================================
-  // BLOCO 3: SERIALIZAÇÃO (PRONTO PARA INTEGRAÇÃO COM A API)
+  // BLOCO 3: SERIALIZAÇÃO (CONVERSÃO ENTRE DART E JSON DA API)
   // ==========================================================
   Map<String, dynamic> toJson() {
     return {
@@ -34,14 +40,30 @@ class ProducaoLeite {
   }
 
   factory ProducaoLeite.fromJson(Map<String, dynamic> json) {
+    final rawId = json['id']?.toString().trim();
+    if (rawId == null || rawId.isEmpty) {
+      throw const FormatException(
+        'Campo obrigatório "id" ausente ou vazio no JSON de ProducaoLeite.',
+      );
+    }
+
+    final parsedData = DateTime.tryParse(
+      (json['data_ordenha'] ?? '').toString(),
+    );
+    if (parsedData == null) {
+      throw const FormatException(
+        'Campo obrigatório "data_ordenha" inválido no JSON de ProducaoLeite.',
+      );
+    }
+
+    final rawTurno = (json['turno'] ?? '').toString().trim().toUpperCase();
+    final turnoNormalizado = rawTurno == 'MANHÃ' ? 'MANHA' : rawTurno;
+
     return ProducaoLeite(
-      id: (json['id'] ?? '').toString(),
+      id: rawId,
       brincoVaca: (json['brinco_vaca'] ?? '').toString(),
-      dataOrdenha: DateTime.tryParse(
-            (json['data_ordenha'] ?? '').toString(),
-          ) ??
-          DateTime.now(),
-      turno: (json['turno'] ?? 'Manha').toString(),
+      dataOrdenha: parsedData,
+      turno: turnoNormalizado.isNotEmpty ? turnoNormalizado : 'MANHA',
       quantidadeLitros:
           double.tryParse((json['quantidade_litros'] ?? 0).toString()) ?? 0.0,
     );

@@ -39,8 +39,9 @@ class _AnimaisViewState extends State<AnimaisView> {
     final nomeController = TextEditingController(text: animal?.nome ?? '');
     final racaController = TextEditingController(text: animal?.raca ?? '');
 
-    String sexoSelecionado =
-        (animal?.sexo == 'F' || animal?.sexo == 'M') ? animal!.sexo : 'F';
+    String? sexoSelecionado = animal == null
+        ? 'F'
+        : ((animal.sexo == 'F' || animal.sexo == 'M') ? animal.sexo : null);
 
     String categoriaSelecionada =
         _controller.categorias.contains(animal?.categoria)
@@ -50,7 +51,9 @@ class _AnimaisViewState extends State<AnimaisView> {
     String statusSelecionado =
         _controller.statusOpcoes.contains(animal?.status)
             ? animal!.status
-            : 'Ativo';
+            : 'ATIVO';
+
+    String? erroModal;
 
     showModalBottomSheet(
       context: context,
@@ -106,7 +109,8 @@ class _AnimaisViewState extends State<AnimaisView> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: sexoSelecionado,
+                      initialValue: sexoSelecionado,
+                      hint: const Text('Selecione o sexo *'),
                       decoration: const InputDecoration(
                         labelText: 'Sexo',
                         border: OutlineInputBorder(),
@@ -123,7 +127,7 @@ class _AnimaisViewState extends State<AnimaisView> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: categoriaSelecionada,
+                      initialValue: categoriaSelecionada,
                       decoration: const InputDecoration(
                         labelText: 'Categoria',
                         border: OutlineInputBorder(),
@@ -145,26 +149,36 @@ class _AnimaisViewState extends State<AnimaisView> {
                     if (isEdicao) ...[
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        value: statusSelecionado,
+                        initialValue: statusSelecionado,
                         decoration: const InputDecoration(
                           labelText: 'Status',
                           border: OutlineInputBorder(),
                         ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'Ativo',
-                            child: Text('Ativo'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'COTADO_DESCARTE',
-                            child: Text('Cotado para Descarte'),
-                          ),
-                        ],
+                        items: _controller.statusOpcoes
+                            .map(
+                              (status) => DropdownMenuItem(
+                                value: status,
+                                child: Text(
+                                  AnimaisController.labelStatus(status),
+                                ),
+                              ),
+                            )
+                            .toList(),
                         onChanged: (val) {
                           if (val != null) {
                             setModalState(() => statusSelecionado = val);
                           }
                         },
+                      ),
+                    ],
+                    if (erroModal != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        erroModal!,
+                        style: TextStyle(
+                          color: Colors.red[700],
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ],
                     const SizedBox(height: 20),
@@ -185,10 +199,10 @@ class _AnimaisViewState extends State<AnimaisView> {
                           status: statusSelecionado,
                         );
 
-                        if (!mounted) return;
-
                         if (sucesso) {
+                          if (!modalContext.mounted) return;
                           Navigator.pop(modalContext);
+                          if (!mounted) return;
                           ScaffoldMessenger.of(this.context).showSnackBar(
                             SnackBar(
                               content: Text(
@@ -199,14 +213,16 @@ class _AnimaisViewState extends State<AnimaisView> {
                             ),
                           );
                         } else {
+                          final mensagemErro = _controller.erroOperacao ??
+                              (isEdicao
+                                  ? 'Verifique os campos ou tente atualizar novamente.'
+                                  : 'Verifique os campos obrigatórios ou tente novamente.');
+                          if (modalContext.mounted) {
+                            setModalState(() => erroModal = mensagemErro);
+                          }
+                          if (!mounted) return;
                           ScaffoldMessenger.of(this.context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                isEdicao
-                                    ? 'Verifique os campos ou tente atualizar novamente.'
-                                    : 'Verifique os campos obrigatórios ou tente novamente.',
-                              ),
-                            ),
+                            SnackBar(content: Text(mensagemErro)),
                           );
                         }
                       },
@@ -260,7 +276,9 @@ class _AnimaisViewState extends State<AnimaisView> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          sucesso ? 'Animal excluído com sucesso!' : 'Erro ao excluir animal.',
+          sucesso
+              ? 'Animal excluído com sucesso!'
+              : (_controller.erroOperacao ?? 'Erro ao excluir animal.'),
         ),
       ),
     );
@@ -287,7 +305,27 @@ class _AnimaisViewState extends State<AnimaisView> {
 
           // Estado 2: Erro de conexão ou servidor
           if (_controller.erro != null) {
-            return Center(child: Text(_controller.erro!));
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _controller.erro!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 16),
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton.icon(
+                      onPressed: _controller.carregarAnimais,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Tentar novamente'),
+                    ),
+                  ],
+                ),
+              ),
+            );
           }
 
           // Estado 3: Lista vazia

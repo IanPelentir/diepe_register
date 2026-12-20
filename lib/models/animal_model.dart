@@ -1,5 +1,12 @@
 /// Camada Model: representa a entidade Animal e sabe se converter de/para JSON.
 class Animal {
+  /// Valores canônicos aceitos para o campo [status] na API.
+  static const List<String> statusValidos = [
+    'ATIVO',
+    'COTADO_DESCARTE',
+    'DESCARTADO',
+  ];
+
   // ==========================================================
   // BLOCO 1: ATRIBUTOS (DADOS DO ANIMAL)
   // ==========================================================
@@ -7,10 +14,10 @@ class Animal {
   final String brinco;
   final String? nome;
   final String sexo; // 'M' ou 'F'
-  final String categoria; // 'BEZERRO', 'VACA_LACTACAO', 'BOI', etc.
+  final String categoria;
   final String raca;
   final String? dataNascimento;
-  final String status; // 'ATIVO', 'DESCARTE', etc.
+  final String status; // 'ATIVO', 'COTADO_DESCARTE' ou 'DESCARTADO'
 
   // ==========================================================
   // BLOCO 2: CONSTRUTOR
@@ -36,9 +43,9 @@ class Animal {
       'id': id,
       'brinco': brinco,
       'nome': nome,
+      'sexo': sexo,
       'categoria': categoria,
       'raca': raca,
-      'sexo': sexo,
       'data_nascimento': dataNascimento,
       'status': status,
     };
@@ -46,16 +53,24 @@ class Animal {
 
   /// Cria um objeto Animal a partir do JSON recebido da API.
   factory Animal.fromJson(Map<String, dynamic> json) {
+    final rawId = json['id']?.toString().trim();
+    if (rawId == null || rawId.isEmpty) {
+      throw const FormatException(
+        'Campo obrigatório "id" ausente ou vazio no JSON de Animal.',
+      );
+    }
+
+    final rawStatus = json['status']?.toString().trim();
+
     return Animal(
-      id: (json['id'] ?? '').toString(),
+      id: rawId,
       brinco: (json['brinco'] ?? '').toString(),
       nome: json['nome']?.toString(),
-      sexo: (json['sexo'] ?? '-').toString(),
+      sexo: (json['sexo'] ?? '').toString(),
       categoria: (json['categoria'] ?? '').toString(),
       raca: (json['raca'] ?? '').toString(),
-      dataNascimento:
-          (json['data_nascimento'] ?? json['DataNascimento'])?.toString(),
-      status: (json['status'] ?? 'ATIVO').toString(),
+      dataNascimento: json['data_nascimento']?.toString(),
+      status: (rawStatus != null && rawStatus.isNotEmpty) ? rawStatus : 'ATIVO',
     );
   }
 }
